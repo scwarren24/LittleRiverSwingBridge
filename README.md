@@ -42,12 +42,32 @@ mix test
 Vercel can't run Elixir, so this needs a host that runs Phoenix or Docker containers.
 The repo includes a production `Dockerfile` (from `mix phx.gen.release --docker`).
 
-For Fly.io:
+### Fly.io
+
+The repo is ready for Fly.io: `fly.toml` names the app `little-river-swing-bridge`, which
+serves the site at https://little-river-swing-bridge.fly.dev. It uses one small machine
+(shared CPU, 256 MB) that sleeps when nobody is visiting, which fits the Free plan.
+
+The only thing Fly.io needs that isn't in the repo is the `SECRET_KEY_BASE` secret.
+Without it, the app won't start.
+
+With the Fly.io dashboard (Launch an App → GitHub, pick this repo):
+add a secret named `SECRET_KEY_BASE` with a random value of 64+ characters. Generate one
+with `mix phx.gen.secret`.
+
+Or with the `fly` command line:
 
 ```sh
-fly launch      # detects the Dockerfile and sets SECRET_KEY_BASE
-fly deploy
+fly launch --no-deploy        # say yes to using the existing fly.toml
+fly secrets set SECRET_KEY_BASE=$(mix phx.gen.secret)
+fly deploy --ha=false         # one machine is plenty
 ```
+
+If the name `little-river-swing-bridge` is taken, change `app` and `PHX_HOST` in `fly.toml`
+to the new name. The site accepts connections from whatever host it's served on, so a
+mismatched `PHX_HOST` won't break the camera button.
+
+### Other hosts
 
 Other hosts that run the Dockerfile (Render, Railway, Gigalixir) need these environment
 variables:

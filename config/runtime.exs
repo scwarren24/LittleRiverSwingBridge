@@ -40,6 +40,9 @@ if config_env() == :prod do
 
   config :little_river_bridge, LittleRiverBridgeWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
+    # Accept LiveView connections from whatever host served the page, so the site
+    # keeps working if PHX_HOST is missing or the app is renamed.
+    check_origin: :conn,
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
