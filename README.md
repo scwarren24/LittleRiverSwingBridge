@@ -44,8 +44,8 @@ The repo includes a production `Dockerfile` (from `mix phx.gen.release --docker`
 
 ### Fly.io
 
-The repo is ready for Fly.io: `fly.toml` names the app `little-river-swing-bridge`, which
-serves the site at https://little-river-swing-bridge.fly.dev. It uses one small machine
+The repo is ready for Fly.io: `fly.toml` names the app `littleriver-swingbridge`, which
+serves the site at https://littleriver-swingbridge.fly.dev. It uses one small machine
 (shared CPU, 256 MB) that sleeps when nobody is visiting, which fits the Free plan.
 
 The only thing Fly.io needs that isn't in the repo is the `SECRET_KEY_BASE` secret.
@@ -63,9 +63,10 @@ fly secrets set SECRET_KEY_BASE=$(mix phx.gen.secret)
 fly deploy --ha=false         # one machine is plenty
 ```
 
-If the name `little-river-swing-bridge` is taken, change `app` and `PHX_HOST` in `fly.toml`
-to the new name. The site accepts connections from whatever host it's served on, so a
-mismatched `PHX_HOST` won't break the camera button.
+If you deploy under a different name, change `app` and `PHX_HOST` in `fly.toml` to match.
+The site always accepts connections from its own `<app>.fly.dev` address (Fly.io sets
+`FLY_APP_NAME`), so a stale `PHX_HOST` won't break it there. If you add a custom domain,
+set `PHX_HOST` to that domain, or the page will never finish loading on it.
 
 ### Other hosts
 

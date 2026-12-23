@@ -1,14 +1,14 @@
-# Fly.io config. The site is served at https://little-river-swing-bridge.fly.dev
+# Fly.io config. The site is served at https://littleriver-swingbridge.fly.dev
 # If you change `app`, change PHX_HOST to match.
 
-app = "little-river-swing-bridge"
+app = "littleriver-swingbridge"
 primary_region = "iad"
 kill_signal = "SIGTERM"
 
 [build]
 
 [env]
-  PHX_HOST = "little-river-swing-bridge.fly.dev"
+  PHX_HOST = "littleriver-swingbridge.fly.dev"
   PORT = "8080"
 
 [http_service]

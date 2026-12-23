@@ -57,4 +57,3 @@ import_config "#{config_env()}.exs"
 # This app has no colocated JS that imports from node_modules, so skip the symlink
 # (it needs admin rights on Windows).
 config :phoenix_live_view, :colocated_js, disable_symlink_warning: true
-

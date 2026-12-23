@@ -33,16 +33,24 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
+  # Fly.io sets FLY_APP_NAME on every machine, so the app's own
+  # <name>.fly.dev address works even if PHX_HOST is missing or out of date.
+  fly_host =
+    case System.get_env("FLY_APP_NAME") do
+      nil -> nil
+      app -> "#{app}.fly.dev"
+    end
+
+  host = System.get_env("PHX_HOST") || fly_host || "example.com"
   port = String.to_integer(System.get_env("PORT") || "4000")
 
   config :little_river_bridge, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
   config :little_river_bridge, LittleRiverBridgeWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
-    # Accept LiveView connections from whatever host served the page, so the site
-    # keeps working if PHX_HOST is missing or the app is renamed.
-    check_origin: :conn,
+    # Browsers may only open the LiveView connection from these addresses.
+    # Without a match the connection is refused and the page never finishes loading.
+    check_origin: Enum.uniq(for h <- [host, fly_host], h, do: "//#{h}"),
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
