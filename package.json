@@ -5,7 +5,7 @@
   "description": "Live camera view of the Little River Swing Bridge, to see if it is open.",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "node dev-server.js",

@@ -31,7 +31,7 @@ There are no npm dependencies.
 
 ## Run locally
 
-Needs Node 20 or newer.
+Needs Node 22 (the version Vercel runs, pinned in `package.json`).
 
 ```sh
 npm run dev     # http://localhost:3000
