@@ -1,32 +1,31 @@
-# Fly.io config. The site is served at https://little-river-swing-bridge.fly.dev
-# If you change `app`, change PHX_HOST to match.
+# fly.toml app configuration file generated for littleriver-swingbridge on 2026-12-23T19:05:20Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
 
-app = "little-river-swing-bridge"
-primary_region = "iad"
-kill_signal = "SIGTERM"
+app = 'littleriver-swingbridge'
+primary_region = 'iad'
+kill_signal = 'SIGTERM'
 
 [build]
-
 [env]
-  PHX_HOST = "little-river-swing-bridge.fly.dev"
-  PORT = "8080"
+  PHX_HOST = 'littleriver-swingbridge.fly.dev'
+  PORT = '8080'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  # Machines sleep when nobody is visiting and wake on the next request,
-  # which keeps usage well inside the Free plan.
-  auto_stop_machines = "stop"
+  auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
-  processes = ["app"]
+  processes = ['app']
 
   [http_service.concurrency]
-    type = "connections"
+    type = 'connections'
     hard_limit = 1000
     soft_limit = 1000
 
 [[vm]]
-  memory = "256mb"
-  cpu_kind = "shared"
+  memory = '256mb'
+  cpu_kind = 'shared'
   cpus = 1
