@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Little River Swing Bridge Cam</title>
+  <meta name="description" content="Live camera view of the Little River Swing Bridge (SC 90 / Sea Mountain Hwy) to see if it is open." />
+  <style>
+    :root {
+      --bg: #0f1720;
+      --panel: #17212c;
+      --text: #e8eef4;
+      --muted: #93a3b4;
+      --accent: #2f80ed;
+      --accent-hover: #1f6fd8;
+      --live: #e5484d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+    }
+    main { width: 100%; max-width: 760px; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    .viewer {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 2;
+      background: var(--panel);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video, .viewer img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+      display: none;
+    }
+    .viewer.connecting video, .viewer.live video, .viewer.still img { display: block; }
+    .viewer:not(.idle) .placeholder { display: none; }
+    .placeholder { color: var(--muted); text-align: center; padding: 16px; }
+    .badge {
+      position: absolute;
+      top: 12px; left: 12px;
+      background: var(--live);
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 4px 8px;
+      border-radius: 4px;
+      display: none;
+    }
+    .viewer.live .badge { display: block; }
+    .controls { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+    button {
+      font: inherit;
+      font-weight: 600;
+      border: 0;
+      border-radius: 8px;
+      padding: 12px 20px;
+      cursor: pointer;
+      color: #fff;
+      background: var(--accent);
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: default; }
+    button.secondary { background: #2a3746; }
+    button.secondary:hover { background: #34455a; }
+    button[hidden] { display: none; }
+    #status { color: var(--muted); margin-top: 12px; min-height: 1.4em; }
+    footer { color: var(--muted); font-size: 0.85rem; margin-top: 32px; line-height: 1.5; }
+    footer a { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Little River Swing Bridge</h1>
+    <p class="sub">SC 90 / Sea Mountain Hwy over the Intracoastal Waterway</p>
+
+    <div class="viewer idle" id="viewer">
+      <span class="badge">LIVE</span>
+      <div class="placeholder">Press <strong>Watch live camera</strong> to see if the bridge is open.</div>
+      <video id="video" muted playsinline autoplay></video>
+      <img id="still" alt="Latest still image from the Little River Bridge camera" />
+    </div>
+
+    <div class="controls">
+      <button id="watch">Watch live camera</button>
+      <button id="stop" class="secondary" hidden>Stop</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+
+    <footer>
+      Camera: SCDOT "Sea Mountain Hwy @ Little River Bridge" (camera 50042), via
+      <a href="https://www.511sc.org/" target="_blank" rel="noopener">511SC</a>.
+      The stream loads only after you press the button and stops when you leave the page.
+      This site isn't affiliated with SCDOT.
+    </footer>
+  </main>
+
+  <script>
+    // States: idle -> connecting -> live, or still when the live stream can't play.
+    const viewer = document.getElementById("viewer");
+    const video = document.getElementById("video");
+    const still = document.getElementById("still");
+    const watchBtn = document.getElementById("watch");
+    const stopBtn = document.getElementById("stop");
+    const statusEl = document.getElementById("status");
+
+    let state = "idle";
+    let hls = null;
+    let hlsLoader = null;
+    let camera = null;
+    let attempt = 0; // ignores results from an attempt the visitor already stopped
+
+    function setState(next, message = "") {
+      state = next;
+      viewer.className = "viewer " + next;
+      statusEl.textContent = message;
+      watchBtn.hidden = !(next === "idle" || next === "still");
+      watchBtn.disabled = false;
+      watchBtn.textContent = next === "still" ? "Try live again" : "Watch live camera";
+      stopBtn.hidden = next === "idle";
+    }
+
+    function loadHlsJs() {
+      if (window.Hls) return Promise.resolve();
+      hlsLoader ??= new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "/vendor/hls.min.js";
+        s.onload = resolve;
+        s.onerror = () => { hlsLoader = null; reject(new Error("Could not load the video player.")); };
+        document.head.appendChild(s);
+      });
+      return hlsLoader;
+    }
+
+    async function getCamera() {
+      const res = await fetch("/api/camera");
+      if (!res.ok) throw new Error("Couldn't reach the camera service.");
+      return res.json();
+    }
+
+    async function watch() {
+      const myAttempt = ++attempt;
+      stopVideo();
+      setState("connecting", "Connecting to camera…");
+      stopBtn.hidden = false;
+
+      try {
+        camera = await getCamera();
+        if (myAttempt !== attempt) return;
+
+        if (!camera.active || camera.problemStream) {
+          showStill("SCDOT reports a problem with the live stream.");
+          return;
+        }
+
+        await loadHlsJs();
+        if (myAttempt !== attempt) return;
+
+        if (window.Hls.isSupported()) {
+          hls = new window.Hls({ liveDurationInfinity: true });
+          hls.on(window.Hls.Events.ERROR, (_e, data) => {
+            if (data.fatal && myAttempt === attempt) showStill("The live stream isn't available right now.");
+          });
+          hls.loadSource(camera.streamUrl);
+          hls.attachMedia(video);
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          // iPhones without Media Source Extensions play HLS natively.
+          video.src = camera.streamUrl;
+        } else {
+          showStill("This browser can't play the live stream.");
+          return;
+        }
+
+        video.play().catch(() => {});
+      } catch (err) {
+        if (myAttempt === attempt) showStill(err.message);
+      }
+    }
+
+    video.addEventListener("playing", () => {
+      if (state === "connecting") {
+        setState("live", "Live. Look for the bridge span swung open and the gate arms down.");
+      }
+    });
+    video.addEventListener("error", () => {
+      if (state === "connecting" || state === "live") showStill("The live stream isn't available right now.");
+    });
+
+    function showStill(reason) {
+      stopVideo();
+      const url = (camera && camera.stillUrl) || "https://scdotsnap.us-east-1.skyvdn.com/thumbs/50042.flv.png";
+      still.src = url + "?t=" + Date.now();
+      setState("still", reason + " Showing the latest still image instead.");
+    }
+
+    function stopVideo() {
+      if (hls) { hls.destroy(); hls = null; }
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    }
+
+    function stop(message = "") {
+      attempt++;
+      stopVideo();
+      still.removeAttribute("src");
+      setState("idle", message);
+    }
+
+    watchBtn.addEventListener("click", watch);
+    stopBtn.addEventListener("click", () => stop());
+
+    // Don't keep pulling video while nobody is looking.
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && (state === "connecting" || state === "live")) {
+        stop("Stream paused while the tab was hidden. Press the button to watch again.");
+      }
+    });
+    window.addEventListener("pagehide", () => stop());
+  </script>
+</body>
+</html>

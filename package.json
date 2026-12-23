@@ -1,0 +1,14 @@
+{
+  "name": "little-river-swing-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Live camera view of the Little River Swing Bridge, to see if it is open.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node dev-server.js",
+    "test": "node --test"
+  }
+}
