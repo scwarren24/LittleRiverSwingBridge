@@ -3,9 +3,15 @@
 const gatesEl = document.getElementById("gates");
 const toggle = document.getElementById("alerts");
 const note = document.getElementById("alerts-note");
+const checkBtn = document.getElementById("check-now");
+const checkNote = document.getElementById("check-note");
+const testBtn = document.getElementById("test-alert");
 
 const LABELS = { up: "Open to traffic", down: "Stopped for boats", unknown: "Status unknown" };
+const MANUAL_MS = 5 * 60 * 1000; // how long a manual check stays on screen
 let publicKey = null;
+let manualCheckAt = 0;
+let shownCheckAt = 0; // time of the check described next to the button
 let registration = null;
 
 async function refreshStatus() {
@@ -15,19 +21,29 @@ async function refreshStatus() {
     if (res.ok) status = await res.json();
   } catch { /* offline: show unknown */ }
   publicKey = status.publicKey || publicKey;
+  if (status.imageAt > shownCheckAt) {
+    shownCheckAt = status.imageAt;
+    const time = new Date(status.imageAt).toLocaleTimeString();
+    checkNote.textContent = `Newest photo read at ${time}.` + (status.reading === "unknown" ? " Gate is moving or unclear." : "");
+  }
+  // Don't wipe out a manual check just because the scheduled one has no answer.
+  if (status.gates === "unknown" && Date.now() - manualCheckAt < MANUAL_MS) return status.imageAt;
   const since = status.changedAt && status.gates !== "unknown"
     ? ` since ${new Date(status.changedAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}` : "";
   gatesEl.className = `gates ${status.gates}`;
   gatesEl.textContent = LABELS[status.gates] + since;
+  return status.imageAt;
 }
 
 function show(on, message) {
   toggle.setAttribute("aria-checked", String(on));
+  testBtn.hidden = !on;
   note.textContent = message ?? (on ? "This device gets an alert each time the gates move." : "Off for this device.");
 }
 
-const api = (method, body) => fetch("/api/subscribe", {
+const api = (method, body, path = "/api/subscribe") => fetch(path, {
   method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  keepalive: true, // still goes through if the page is closed
 }).then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); });
 
 const keyBytes = (key) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -72,6 +88,47 @@ toggle.addEventListener("click", async () => {
   toggle.disabled = false;
 });
 
+checkBtn.addEventListener("click", async () => {
+  checkBtn.disabled = true;
+  checkNote.textContent = "Reading the camera…";
+  try {
+    const res = await fetch("/api/check-now");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { gates, open, closed, readAt } = await res.json();
+    // If the arm is between positions, leave the last status up.
+    if (gates !== "unknown") {
+      manualCheckAt = Date.now();
+      gatesEl.className = `gates ${gates}`;
+      gatesEl.textContent = LABELS[gates];
+    }
+    shownCheckAt = readAt;
+    const time = new Date(readAt).toLocaleTimeString();
+    const scores = `Open match ${Math.round(open * 100)}%, closed match ${Math.round(closed * 100)}%.`;
+    checkNote.textContent = (gates === "unknown" ? "Gate is moving or unclear, so the status wasn't changed. Check again shortly." : `Gates look ${gates}.`) + ` ${scores} Checked at ${time}.`;
+  } catch (err) {
+    console.error(err);
+    checkNote.textContent = "Couldn't read the camera. Please try again.";
+  }
+  checkBtn.disabled = false;
+});
+
+testBtn.addEventListener("click", async () => {
+  testBtn.disabled = true;
+  note.textContent = "Setting up the test…";
+  try {
+    const sub = await registration.pushManager.getSubscription();
+    await api("POST", sub); // make sure the server knows this device
+    const sending = api("POST", sub, "/api/try-alert"); // the server waits 10 seconds
+    note.textContent = "Close this page now. The test arrives in about 10 seconds.";
+    await sending;
+    note.textContent = "Test sent. If it doesn't appear, check this device's notification and Do Not Disturb settings.";
+  } catch (err) {
+    console.error(err);
+    note.textContent = "The test couldn't be sent. Turn the switch off and on, then try again.";
+  }
+  testBtn.disabled = false;
+});
+
 async function setUpAlerts() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (ios && !matchMedia("(display-mode: standalone)").matches && !navigator.standalone) {
@@ -95,7 +152,24 @@ async function setUpAlerts() {
   if (on) api("POST", sub).catch(() => {}); // re-save, in case the server lost it
 }
 
-await refreshStatus();
+// SCDOT posts a new photo about every 60 seconds, so ask for the status once per
+// photo: when the next one should have been read, not on a fixed short timer.
+const PHOTO_MS = 60_000;
+const READ_TIME_MS = 5_000; // allowance for the server to fetch and read it
+const LATE_MS = 15_000; // if it isn't there yet, wait this long before asking again
+let refreshTimer = null;
+
+async function keepUpdated() {
+  clearTimeout(refreshTimer);
+  const imageAt = await refreshStatus();
+  clearTimeout(refreshTimer);
+  if (document.hidden) return; // starts again when the page is visible
+  const untilNext = (imageAt || 0) + PHOTO_MS + READ_TIME_MS - Date.now();
+  // Slightly late: ask again soon. Very late (or never read): once a minute.
+  const wait = untilNext > 0 ? Math.min(untilNext, PHOTO_MS + READ_TIME_MS) : untilNext > -PHOTO_MS ? LATE_MS : PHOTO_MS;
+  refreshTimer = setTimeout(keepUpdated, wait);
+}
+
+await keepUpdated();
 setUpAlerts().catch((err) => { console.error(err); show(false, "Alerts aren't available right now."); });
-setInterval(() => { if (!document.hidden) refreshStatus(); }, 30_000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshStatus(); });
+document.addEventListener("visibilitychange", () => (document.hidden ? clearTimeout(refreshTimer) : keepUpdated()));

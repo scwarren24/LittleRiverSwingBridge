@@ -2,3 +2,5 @@ node_modules/
 .vercel/
 .env*
 npm-debug.log*
+TrainingImage*/
+Screenshot*.png

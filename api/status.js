@@ -3,6 +3,8 @@
 import { publicKey } from "../lib/push.js";
 import { getStore } from "../lib/store.js";
 
+// How long to keep showing the last position when newer images are unclear,
+// e.g. while the arms are moving.
 const STALE_MS = 5 * 60 * 1000;
 
 export async function GET() {
@@ -14,9 +16,15 @@ export async function GET() {
     console.error(err);
     ready = false;
   }
-  const fresh = s && Date.now() - s.checkedAt < STALE_MS && s.reading !== "unknown";
+  const fresh = s && Date.now() - s.clearAt < STALE_MS;
   return Response.json(
-    { gates: (fresh && s.gates) || "unknown", changedAt: s?.changedAt ?? null, publicKey: ready ? publicKey : null },
+    {
+      gates: (fresh && s.gates) || "unknown",
+      changedAt: s?.changedAt ?? null,
+      reading: s?.reading ?? null, // what the latest image showed
+      imageAt: s?.imageAt ?? null, // when that image was read
+      publicKey: ready ? publicKey : null,
+    },
     { headers: { "Cache-Control": "public, max-age=0, s-maxage=15" } },
   );
 }

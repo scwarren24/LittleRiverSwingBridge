@@ -1,5 +1,5 @@
 // GET /api/camera: the bridge camera's current stream and still-image URLs.
-// The page calls this only after the visitor presses the button.
+// The page calls this each time it starts the video.
 
 import { getCamera } from "../lib/camera.js";
 

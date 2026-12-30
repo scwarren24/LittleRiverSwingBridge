@@ -47,9 +47,33 @@ test("detects the gates in real camera images", () => {
   assert.equal(detectGates(DOWN), "down");
 });
 
-test("blank images and lone red lights are unknown", () => {
+test("a weak but clear match is enough", () => {
+  assert.equal(classify({ raised: 0.14, far: 0, near: 0 }).gates, "up"); // seen at night
+  assert.equal(classify({ raised: 0.05, far: 0.26, near: 0.29 }).gates, "down");
+});
+
+test("a red car in one lane doesn't look like a lowered arm", () => {
+  assert.equal(classify({ raised: 0.33, far: 0.4, near: 0 }).gates, "up");
+});
+
+test("an arm between positions is unknown", () => {
+  assert.equal(classify({ raised: 0, far: 0, near: 0 }).gates, "unknown"); // measured from a real image
+  assert.equal(classify({ raised: 0.09, far: 0.05, near: 0.05 }).gates, "unknown");
+  assert.equal(classify({ raised: 0.3, far: 0.3, near: 0.3 }).gates, "unknown");
+});
+
+test("a blank image is unknown", () => {
   assert.equal(detectGates(blank()), "unknown");
-  assert.equal(classify({ raised: 0, left: 0, near: 0.6 }), "unknown");
+});
+
+test("still reads the gates when glare washes out the colors", () => {
+  const faded = (buffer) => {
+    const png = pngjs.PNG.sync.read(buffer);
+    for (let k = 0; k < png.data.length; k++) if (k % 4 !== 3) png.data[k] = png.data[k] * 0.7 + 60;
+    return pngjs.PNG.sync.write(png);
+  };
+  assert.equal(detectGates(faded(UP)), "up");
+  assert.equal(detectGates(faded(DOWN)), "down");
 });
 
 test("alerts once for each change", async () => {
@@ -63,20 +87,42 @@ test("does not alert when it first learns the position", async () => {
   assert.equal(state.gates, "down");
 });
 
-test("ignores a single odd reading, unclear images and camera outages", async () => {
-  const { sent, state } = await run([u(), u(), d(), u(), b(), null, u()]);
+test("alerts from the first new image that shows the change", async () => {
+  const { sent, state } = await run([u(), d()]);
+  assert.deepEqual(sent, ["Bridge gates are DOWN"]);
+  assert.equal(state.changedAt, 2 * MIN);
+});
+
+test("unclear images and camera outages don't alert", async () => {
+  const { sent, state } = await run([u(), b(), null, u()]);
   assert.deepEqual(sent, []);
   assert.equal(state.gates, "up");
 });
 
-test("does not count the same image twice", async () => {
+test("waits while the arm is moving, then alerts once it is down", async () => {
+  const moving = await run([u(), u(), b()]);
+  assert.equal(moving.state.gates, "up");
+  assert.equal(moving.state.clearAt, 2 * MIN);
+  assert.deepEqual((await run([u(), u(), b(), d(), d()])).sent, ["Bridge gates are DOWN"]);
+});
+
+test("the same image doesn't alert twice", async () => {
   const same = d();
-  assert.deepEqual((await run([u(), u(), same, same])).sent, []);
+  assert.deepEqual((await run([u(), same, same, same])).sent, ["Bridge gates are DOWN"]);
 });
 
 test("reports unknown when the camera image is stuck", async () => {
   const same = u();
   assert.equal((await run([u(), u(), ...Array(12).fill(same)])).state.reading, "unknown");
+});
+
+test("reports whether the camera image is new", async () => {
+  const store = memoryStore();
+  const still = u();
+  const check = (image) => checkBridge({ store, getStill: async () => image });
+  assert.equal((await check(still)).newImage, true);
+  assert.equal((await check(still)).newImage, false);
+  assert.equal((await check(u())).newImage, true);
 });
 
 test("overlapping checks are skipped", async () => {
