@@ -8,7 +8,12 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "node dev-server.js",
-    "test": "node --test"
+    "dev": "node --env-file-if-exists=.env.local dev-server.js",
+    "test": "node --test",
+    "keys": "node scripts/make-keys.js"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "web-push": "^4.0.0"
   }
 }

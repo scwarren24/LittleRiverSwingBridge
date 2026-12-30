@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Little River Swing Bridge Cam</title>
   <meta name="description" content="Live camera view of the Little River Swing Bridge (SC 90 / Sea Mountain Hwy) to see if it is open." />
+  <meta name="theme-color" content="#0f1720" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-180.png" />
   <style>
     :root {
       --bg: #0f1720;
@@ -82,6 +86,19 @@
     button.secondary:hover { background: #34455a; }
     button[hidden] { display: none; }
     #status { color: var(--muted); margin-top: 12px; min-height: 1.4em; }
+    .gates { font-size: 1.15rem; font-weight: 700; margin: 0 0 16px; }
+    .gates::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; background: var(--muted); }
+    .gates.up::before { background: #30a46c; }
+    .gates.down::before { background: var(--live); }
+    .alerts { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--panel); border-radius: 12px; padding: 16px; margin-top: 24px; }
+    .alerts h2 { font-size: 1rem; margin: 0 0 4px; }
+    .alerts p { color: var(--muted); font-size: 0.9rem; margin: 0; }
+    button.switch { flex: none; width: 76px; height: 36px; padding: 0; border-radius: 18px; background: #4a5a6c; position: relative; font-size: 0.8rem; }
+    button.switch::before { content: "OFF"; position: absolute; right: 11px; top: 0; line-height: 36px; }
+    button.switch::after { content: ""; position: absolute; left: 4px; top: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff; }
+    button.switch[aria-checked="true"] { background: #218358; }
+    button.switch[aria-checked="true"]::before { content: "ON"; right: auto; left: 14px; }
+    button.switch[aria-checked="true"]::after { left: 44px; }
     footer { color: var(--muted); font-size: 0.85rem; margin-top: 32px; line-height: 1.5; }
     footer a { color: var(--muted); }
   </style>
@@ -90,6 +107,8 @@
   <main>
     <h1>Little River Swing Bridge</h1>
     <p class="sub">SC 90 / Sea Mountain Hwy over the Intracoastal Waterway</p>
+
+    <p class="gates unknown" id="gates" role="status">Checking the gates…</p>
 
     <div class="viewer idle" id="viewer">
       <span class="badge">LIVE</span>
@@ -104,7 +123,16 @@
     </div>
     <div id="status" role="status" aria-live="polite"></div>
 
+    <section class="alerts">
+      <div>
+        <h2 id="alerts-title">Notify me when the bridge gates move</h2>
+        <p id="alerts-note" role="status">Loading…</p>
+      </div>
+      <button id="alerts" class="switch" role="switch" aria-checked="false" aria-labelledby="alerts-title" disabled></button>
+    </section>
+
     <footer>
+      Status and alerts are read automatically from the road gates in the camera image and can be wrong or a few minutes late.
       Camera: SCDOT "Sea Mountain Hwy @ Little River Bridge" (camera 50042), via
       <a href="https://www.511sc.org/" target="_blank" rel="noopener">511SC</a>.
       The stream loads only after you press the button and stops when you leave the page.
@@ -235,5 +263,6 @@
     });
     window.addEventListener("pagehide", () => stop());
   </script>
+  <script type="module" src="/alerts.js"></script>
 </body>
 </html>
