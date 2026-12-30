@@ -5,8 +5,9 @@ import { createECDH, randomBytes } from "node:crypto";
 import pngjs from "pngjs";
 import { classify, detectGates } from "../lib/detect.js";
 import { parseSubscription, sendToAll } from "../lib/push.js";
-import { memoryStore, redisStore } from "../lib/store.js";
-import { checkBridge } from "../lib/watch.js";
+import { POST as admin } from "../api/admin.js";
+import { getStore, memoryStore, redisStore } from "../lib/store.js";
+import { checkBridge, fetchStill } from "../lib/watch.js";
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}.png`, import.meta.url));
 const UP = fixture("gates-up");
@@ -123,6 +124,50 @@ test("reports whether the camera image is new", async () => {
   assert.equal((await check(still)).newImage, true);
   assert.equal((await check(still)).newImage, false);
   assert.equal((await check(u())).newImage, true);
+});
+
+test("looks the photo address up only when the usual one fails or is stuck", async (t) => {
+  mock.method(console, "warn", () => {});
+  const urls = [];
+  let usualWorks = true;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(String(url));
+    if (String(url).includes("geojson")) {
+      return Response.json({ features: [{ properties: { name: "50042", image_url: "https://new.example/p.png" } }] });
+    }
+    return new Response("img", { status: usualWorks || String(url).includes("new.example") ? 200 : 404 });
+  });
+  await fetchStill();
+  assert.equal(urls.length, 1);
+  usualWorks = false;
+  await fetchStill();
+  assert.match(urls.at(-1), /new\.example/);
+
+  const store = memoryStore();
+  const asked = [];
+  const same = u();
+  for (const now of [0, 5 * MIN, 11 * MIN]) {
+    await checkBridge({ store, now: () => now + 1, getStill: async (o) => { asked.push(o.lookUp); return same; } });
+  }
+  assert.deepEqual(asked, [false, false, true]);
+});
+
+test("the Toggle button stops and starts the checks", async () => {
+  const store = getStore();
+  const post = (body) => admin(new Request("http://x/api/admin", { method: "POST", body: JSON.stringify(body) }));
+  const sent = [];
+  await store.addSub("a", phone);
+  const check = (still) => checkBridge({ store, getStill: async () => still, send: async (_s, m) => sent.push(m.title) });
+
+  assert.equal((await post({ password: "nope", running: false })).status, 401);
+  assert.equal((await check(u())).gates, "up");
+  assert.equal((await post({ password: "papasuede", running: false })).status, 200);
+  assert.deepEqual(await check(d()), { paused: true });
+  assert.equal((await post({ password: "papasuede", running: true })).status, 200);
+  assert.equal((await check(d())).gates, "down");
+  assert.deepEqual(sent, []); // moved while off, so nothing to announce
+  await check(u());
+  assert.deepEqual(sent, ["Bridge gates are UP"]);
 });
 
 test("overlapping checks are skipped", async () => {

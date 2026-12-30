@@ -16,6 +16,7 @@ A small site that shows SCDOT's live camera of the Little River Swing Bridge
 | --- | --- |
 | `public/index.html` | The page and its player logic. |
 | `public/vendor/hls.min.js` | [hls.js](https://github.com/video-dev/hls.js) 1.5.17, the video player. |
+| `api/admin.js` | Starts or stops the automatic checks for everyone. Used by the Toggle button. |
 | `api/camera.js` | Vercel function at `/api/camera`. Returns the camera's current stream and still-image URLs. |
 | `lib/camera.js` | Looks up camera 50042 in 511SC's camera list, with a 10-minute cache and fallback URLs. |
 | `api/check.js` | Called every minute by a scheduler. Checks the gates and sends alerts if they changed. |

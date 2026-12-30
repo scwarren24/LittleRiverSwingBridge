@@ -5,6 +5,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
+import * as admin from "./api/admin.js";
 import * as camera from "./api/camera.js";
 import * as check from "./api/check.js";
 import * as checkNow from "./api/check-now.js";
@@ -18,6 +19,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = join(import.meta.dirname, "public");
 
 const API = {
+  "/api/admin": admin,
   "/api/camera": camera,
   "/api/check": check,
   "/api/check-now": checkNow,

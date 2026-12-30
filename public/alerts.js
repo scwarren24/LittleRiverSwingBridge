@@ -10,9 +10,16 @@ const testBtn = document.getElementById("test-alert");
 const LABELS = { up: "Open to traffic", down: "Stopped for boats", unknown: "Status unknown" };
 const MANUAL_MS = 5 * 60 * 1000; // how long a manual check stays on screen
 let publicKey = null;
+let paused = false;
 let manualCheckAt = 0;
 let shownCheckAt = 0; // time of the check described next to the button
 let registration = null;
+
+function showPaused() {
+  gatesEl.className = "gates unknown";
+  gatesEl.textContent = "Automatic checks are off";
+  checkNote.textContent = "No alerts are being sent.";
+}
 
 async function refreshStatus() {
   let status = { gates: "unknown", changedAt: null };
@@ -21,6 +28,11 @@ async function refreshStatus() {
     if (res.ok) status = await res.json();
   } catch { /* offline: show unknown */ }
   publicKey = status.publicKey || publicKey;
+  paused = status.paused ?? paused;
+  if (paused) {
+    showPaused();
+    return status.imageAt;
+  }
   if (status.imageAt > shownCheckAt) {
     shownCheckAt = status.imageAt;
     const time = new Date(status.imageAt).toLocaleTimeString();
@@ -127,6 +139,48 @@ testBtn.addEventListener("click", async () => {
     note.textContent = "The test couldn't be sent. Turn the switch off and on, then try again.";
   }
   testBtn.disabled = false;
+});
+
+// The Toggle button: starts or stops the automatic checks for everyone.
+const admin = document.getElementById("admin");
+const adminPassword = document.getElementById("admin-password");
+const adminError = document.getElementById("admin-error");
+const adminOk = document.getElementById("admin-ok");
+
+document.getElementById("toggle-checks").addEventListener("click", () => {
+  document.getElementById("admin-text").textContent = paused
+    ? "Automatic checks are OFF. Start them again?"
+    : "Automatic checks are ON. Stopping them stops bridge alerts for everyone.";
+  adminOk.textContent = paused ? "Start checks" : "Stop checks";
+  adminPassword.value = "";
+  adminError.textContent = "";
+  admin.showModal();
+});
+document.getElementById("admin-cancel").addEventListener("click", () => admin.close());
+document.getElementById("admin-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  adminOk.disabled = true;
+  try {
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: adminPassword.value, running: paused }),
+    });
+    if (res.status === 401) adminError.textContent = "Wrong password.";
+    else if (!res.ok) adminError.textContent = "That didn't work. Please try again.";
+    else {
+      ({ paused } = await res.json());
+      if (paused) showPaused();
+      else {
+        gatesEl.textContent = LABELS.unknown;
+        checkNote.textContent = "Automatic checks are on. Waiting for the next photo.";
+      }
+      admin.close();
+    }
+  } catch {
+    adminError.textContent = "That didn't work. Please try again.";
+  }
+  adminOk.disabled = false;
 });
 
 async function setUpAlerts() {

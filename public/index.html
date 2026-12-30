@@ -33,6 +33,14 @@
     }
     main { width: 100%; max-width: 760px; }
     h1 { font-size: 1.6rem; margin: 0 0 4px; }
+    .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    #toggle-checks { flex: none; padding: 8px 14px; font-size: 0.9rem; }
+    dialog { width: min(360px, calc(100vw - 32px)); border: 0; border-radius: 12px; padding: 20px; background: var(--panel); color: var(--text); }
+    dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+    dialog p { margin: 0 0 12px; }
+    dialog input { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--text); }
+    dialog .row { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
+    #admin-error { color: #ff9592; margin: 8px 0 0; }
     .sub { color: var(--muted); margin: 0 0 24px; }
     .viewer {
       position: relative;
@@ -106,7 +114,10 @@
 </head>
 <body>
   <main>
-    <h1>Little River Swing Bridge</h1>
+    <div class="top">
+      <h1>Little River Swing Bridge</h1>
+      <button id="toggle-checks" class="secondary">Toggle</button>
+    </div>
     <p class="sub">SC 90 / Sea Mountain Hwy over the Intracoastal Waterway</p>
 
     <p class="gates unknown" id="gates" role="status">Checking the gates…</p>
@@ -131,6 +142,18 @@
       </div>
       <button id="alerts" class="switch" role="switch" aria-checked="false" aria-labelledby="alerts-title" disabled></button>
     </section>
+
+    <dialog id="admin">
+      <form id="admin-form">
+        <p id="admin-text"></p>
+        <input id="admin-password" type="password" placeholder="Password" aria-label="Password" autocomplete="off" required />
+        <p id="admin-error" role="alert"></p>
+        <div class="row">
+          <button type="button" id="admin-cancel" class="secondary">Cancel</button>
+          <button id="admin-ok"></button>
+        </div>
+      </form>
+    </dialog>
 
     <footer>
       Status and alerts are read automatically from the road gates in the camera image and can be wrong or a few minutes late.
